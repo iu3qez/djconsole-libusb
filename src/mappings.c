@@ -1,5 +1,6 @@
 #include "mappings.h"
 #include "midi_out.h"
+#include <stdio.h>
 
 #define MIDI_CHANNEL 0
 
@@ -77,6 +78,8 @@ const control_mapping_t g_control_table[NUM_CONTROLS] = {
 void mappings_process_event(uint8_t control_id, control_type_t type,
                             uint8_t old_value, uint8_t new_value) {
     if (control_id >= NUM_CONTROLS) return;
+
+    printf("%s: %d -> %d\n", g_control_table[control_id].name, old_value, new_value);
 
     switch (type) {
     case CTRL_BUTTON:
