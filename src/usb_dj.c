@@ -100,9 +100,16 @@ static int run_init_sequence(void) {
             2000);
 
         if (ret < 0) {
-            fprintf(stderr, "USB: init cmd %d/%d failed: %s\n",
-                    i + 1, (int)INIT_SEQ_LEN, libusb_error_name(ret));
-            return -1;
+            /* CLEAR_FEATURE(ENDPOINT_HALT) may fail if EP doesn't match — not fatal */
+            if (s_init_sequence[i].bm_request_type == 0x02 &&
+                s_init_sequence[i].b_request == 0x01) {
+                fprintf(stderr, "USB: init cmd %d/%d (CLEAR_FEATURE) failed: %s (ignored)\n",
+                        i + 1, (int)INIT_SEQ_LEN, libusb_error_name(ret));
+            } else {
+                fprintf(stderr, "USB: init cmd %d/%d failed: %s\n",
+                        i + 1, (int)INIT_SEQ_LEN, libusb_error_name(ret));
+                return -1;
+            }
         }
 
         if ((s_init_sequence[i].bm_request_type & 0x80) &&
