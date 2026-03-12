@@ -1,9 +1,27 @@
 #include "midi_out.h"
 #include <stdio.h>
+#include <string.h>
 #include <windows.h>
 #include <mmsystem.h>
 
 static HMIDIOUT s_midi_handle = NULL;
+
+/* Skip the default Microsoft GS Wavetable Synth — find a real port */
+static UINT find_best_port(UINT num_devs) {
+    MIDIOUTCAPS caps;
+
+    /* First pass: prefer any non-Microsoft-GS port */
+    for (UINT i = 0; i < num_devs; i++) {
+        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            if (strstr(caps.szPname, "Microsoft GS") == NULL) {
+                return i;
+            }
+        }
+    }
+
+    /* Fallback: use port 0 */
+    return 0;
+}
 
 int midi_out_init(void) {
     UINT num_devs = midiOutGetNumDevs();
@@ -12,11 +30,19 @@ int midi_out_init(void) {
         return -1;
     }
 
+    /* List all ports */
     MIDIOUTCAPS caps;
-    midiOutGetDevCaps(0, &caps, sizeof(caps));
-    printf("MIDI: opening port 0: %s\n", caps.szPname);
+    for (UINT i = 0; i < num_devs; i++) {
+        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            printf("MIDI: port %u: %s\n", i, caps.szPname);
+        }
+    }
 
-    MMRESULT res = midiOutOpen(&s_midi_handle, 0, 0, 0, CALLBACK_NULL);
+    UINT port = find_best_port(num_devs);
+    midiOutGetDevCaps(port, &caps, sizeof(caps));
+    printf("MIDI: opening port %u: %s\n", port, caps.szPname);
+
+    MMRESULT res = midiOutOpen(&s_midi_handle, port, 0, 0, CALLBACK_NULL);
     if (res != MMSYSERR_NOERROR) {
         fprintf(stderr, "MIDI: midiOutOpen failed: %u\n", res);
         return -1;
