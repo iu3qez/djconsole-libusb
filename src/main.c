@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <signal.h>
+#include <windows.h>
 #include "usb_dj.h"
 #include "midi_out.h"
 #include "mappings.h"
@@ -25,8 +26,10 @@ int main(int argc, char *argv[]) {
             midi_out_list();
             return 0;
         }
-        if (strcmp(argv[i], "-q") == 0 || strcmp(argv[i], "--quiet") == 0)
+        if (strcmp(argv[i], "-q") == 0 || strcmp(argv[i], "--quiet") == 0) {
             g_verbose = 0;
+            FreeConsole();
+        }
         if (strcmp(argv[i], "--debug-led") == 0)
             mode_led_test = 1;
         if (strcmp(argv[i], "--scan-led") == 0)
