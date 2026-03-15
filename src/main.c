@@ -4,6 +4,9 @@
 #include "usb_dj.h"
 #include "midi_out.h"
 #include "mappings.h"
+#include "log.h"
+
+int g_verbose = 1;
 
 static volatile int g_quit = 0;
 
@@ -13,10 +16,15 @@ static void quit_handler(int sig) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc > 1 && strcmp(argv[1], "--list") == 0) {
-        midi_out_list();
-        return 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--list") == 0) {
+            midi_out_list();
+            return 0;
+        }
+        if (strcmp(argv[i], "-q") == 0 || strcmp(argv[i], "--quiet") == 0)
+            g_verbose = 0;
     }
+
     if (midi_out_init() != 0)
         return 1;
 
@@ -28,14 +36,14 @@ int main(int argc, char *argv[]) {
     signal(SIGINT, quit_handler);
     signal(SIGTERM, quit_handler);
 
-    printf("DJ Console MIDI bridge running. Press Ctrl+C to quit.\n");
+    LOG("DJ Console MIDI bridge running. Press Ctrl+C to quit.\n");
 
     while (!g_quit) {
         if (usb_dj_poll() != 0)
             break;
     }
 
-    printf("\nShutting down...\n");
+    LOG("\nShutting down...\n");
     usb_dj_close();
     midi_out_close();
     return 0;

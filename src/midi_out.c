@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <windows.h>
 #include "teVirtualMIDI.h"
+#include "log.h"
 
 #define PORT_NAME  L"DJConsole MIDI"
 
@@ -10,14 +11,14 @@ static LPVM_MIDI_PORT s_port = NULL;
 void midi_out_list(void) {
     LPCWSTR ver = virtualMIDIGetVersion(NULL, NULL, NULL, NULL);
     LPCWSTR drv = virtualMIDIGetDriverVersion(NULL, NULL, NULL, NULL);
-    printf("teVirtualMIDI dll: %ls\n", ver ? ver : L"(n/a)");
-    printf("teVirtualMIDI drv: %ls\n", drv ? drv : L"(n/a)");
+    LOG("teVirtualMIDI dll: %ls\n", ver ? ver : L"(n/a)");
+    LOG("teVirtualMIDI drv: %ls\n", drv ? drv : L"(n/a)");
 }
 
 int midi_out_init(void) {
     LPCWSTR ver = virtualMIDIGetVersion(NULL, NULL, NULL, NULL);
     if (ver)
-        printf("MIDI: teVirtualMIDI %ls\n", ver);
+        LOG("MIDI: teVirtualMIDI %ls\n", ver);
 
     s_port = virtualMIDICreatePortEx2(PORT_NAME, NULL, 0, 0,
                                        TE_VM_FLAGS_PARSE_TX |
@@ -28,7 +29,7 @@ int midi_out_init(void) {
         return -1;
     }
 
-    printf("MIDI: virtual port \"DJConsole MIDI\" created\n");
+    LOG("MIDI: virtual port \"DJConsole MIDI\" created\n");
     return 0;
 }
 
@@ -54,6 +55,6 @@ void midi_out_close(void) {
     if (s_port) {
         virtualMIDIClosePort(s_port);
         s_port = NULL;
-        printf("MIDI: virtual port closed\n");
+        LOG("MIDI: virtual port closed\n");
     }
 }

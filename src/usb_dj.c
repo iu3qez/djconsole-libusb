@@ -3,6 +3,7 @@
 #include <libusb.h>
 #include <stdio.h>
 #include <string.h>
+#include "log.h"
 
 #define HERCULES_VID    0x06F8
 #define HERCULES_PID    0xB105
@@ -65,10 +66,10 @@ static int find_bulk_in_ep(void) {
                     (type == LIBUSB_TRANSFER_TYPE_BULK ||
                      type == LIBUSB_TRANSFER_TYPE_INTERRUPT)) {
                     s_ep_in = ep->bEndpointAddress;
-                    printf("USB: found EP 0x%02X (%s, MPS=%d)\n",
-                           s_ep_in,
-                           type == LIBUSB_TRANSFER_TYPE_BULK ? "Bulk" : "Interrupt",
-                           ep->wMaxPacketSize);
+                    LOG("USB: found EP 0x%02X (%s, MPS=%d)\n",
+                        s_ep_in,
+                        type == LIBUSB_TRANSFER_TYPE_BULK ? "Bulk" : "Interrupt",
+                        ep->wMaxPacketSize);
                     libusb_free_config_descriptor(config);
                     return 0;
                 }
@@ -77,7 +78,7 @@ static int find_bulk_in_ep(void) {
     }
 
     libusb_free_config_descriptor(config);
-    printf("USB: no IN endpoint found, using fallback 0x%02X\n", FALLBACK_EP);
+    LOG("USB: no IN endpoint found, using fallback 0x%02X\n", FALLBACK_EP);
     s_ep_in = FALLBACK_EP;
     return 0;
 }
@@ -86,7 +87,7 @@ static int find_bulk_in_ep(void) {
 static int run_init_sequence(void) {
     uint8_t buf[2];
 
-    printf("USB: running init sequence (%d commands)...\n", (int)INIT_SEQ_LEN);
+    LOG("USB: running init sequence (%d commands)...\n", (int)INIT_SEQ_LEN);
 
     for (int i = 0; i < (int)INIT_SEQ_LEN; i++) {
         int ret = libusb_control_transfer(
@@ -114,12 +115,12 @@ static int run_init_sequence(void) {
 
         if ((s_init_sequence[i].bm_request_type & 0x80) &&
             s_init_sequence[i].w_length > 0) {
-            printf("USB: init %d/%d response: %02X %02X\n",
-                   i + 1, (int)INIT_SEQ_LEN, buf[0], buf[1]);
+            LOG("USB: init %d/%d response: %02X %02X\n",
+                i + 1, (int)INIT_SEQ_LEN, buf[0], buf[1]);
         }
     }
 
-    printf("USB: init sequence complete\n");
+    LOG("USB: init sequence complete\n");
     return 0;
 }
 
@@ -140,7 +141,7 @@ int usb_dj_init(usb_dj_callback_t cb) {
         return -1;
     }
 
-    printf("USB: found Hercules DJ Console MP3 e2\n");
+    LOG("USB: found Hercules DJ Console MP3 e2\n");
 
     /* Detach kernel driver (ignore NOT_SUPPORTED on Windows) */
     ret = libusb_detach_kernel_driver(s_dev, 0);
@@ -169,7 +170,7 @@ int usb_dj_init(usb_dj_callback_t cb) {
     memset(s_old_state, 0, DJ_STATE_SIZE);
     s_first_read = 1;
 
-    printf("USB: ready (%d controls mapped)\n", NUM_CONTROLS);
+    LOG("USB: ready (%d controls mapped)\n", NUM_CONTROLS);
     return 0;
 
 fail:
