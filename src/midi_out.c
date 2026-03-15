@@ -23,6 +23,17 @@ static UINT find_best_port(UINT num_devs) {
     return 0;
 }
 
+void midi_out_list(void) {
+    UINT num_devs = midiOutGetNumDevs();
+    printf("MIDI output ports: %u\n", num_devs);
+    MIDIOUTCAPS caps;
+    for (UINT i = 0; i < num_devs; i++) {
+        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
+            printf("  %u: %s\n", i, caps.szPname);
+        }
+    }
+}
+
 int midi_out_init(void) {
     UINT num_devs = midiOutGetNumDevs();
     if (num_devs == 0) {
