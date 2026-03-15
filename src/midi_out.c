@@ -1,71 +1,41 @@
 #include "midi_out.h"
 #include <stdio.h>
-#include <string.h>
 #include <windows.h>
-#include <mmsystem.h>
+#include "teVirtualMIDI.h"
 
-static HMIDIOUT s_midi_handle = NULL;
+#define PORT_NAME  L"DJConsole MIDI"
 
-/* Skip the default Microsoft GS Wavetable Synth — find a real port */
-static UINT find_best_port(UINT num_devs) {
-    MIDIOUTCAPS caps;
-
-    /* First pass: prefer any non-Microsoft-GS port */
-    for (UINT i = 0; i < num_devs; i++) {
-        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
-            if (strstr(caps.szPname, "Microsoft GS") == NULL) {
-                return i;
-            }
-        }
-    }
-
-    /* Fallback: use port 0 */
-    return 0;
-}
+static LPVM_MIDI_PORT s_port = NULL;
 
 void midi_out_list(void) {
-    UINT num_devs = midiOutGetNumDevs();
-    printf("MIDI output ports: %u\n", num_devs);
-    MIDIOUTCAPS caps;
-    for (UINT i = 0; i < num_devs; i++) {
-        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
-            printf("  %u: %s\n", i, caps.szPname);
-        }
-    }
+    LPCWSTR ver = virtualMIDIGetVersion(NULL, NULL, NULL, NULL);
+    LPCWSTR drv = virtualMIDIGetDriverVersion(NULL, NULL, NULL, NULL);
+    printf("teVirtualMIDI dll: %ls\n", ver ? ver : L"(n/a)");
+    printf("teVirtualMIDI drv: %ls\n", drv ? drv : L"(n/a)");
 }
 
 int midi_out_init(void) {
-    UINT num_devs = midiOutGetNumDevs();
-    if (num_devs == 0) {
-        fprintf(stderr, "No MIDI output devices found\n");
+    LPCWSTR ver = virtualMIDIGetVersion(NULL, NULL, NULL, NULL);
+    if (ver)
+        printf("MIDI: teVirtualMIDI %ls\n", ver);
+
+    s_port = virtualMIDICreatePortEx2(PORT_NAME, NULL, 0, 0,
+                                       TE_VM_FLAGS_PARSE_TX |
+                                       TE_VM_FLAGS_INSTANTIATE_BOTH);
+    if (!s_port) {
+        fprintf(stderr, "MIDI: virtualMIDICreatePortEx2 failed: %lu\n",
+                GetLastError());
         return -1;
     }
 
-    /* List all ports */
-    MIDIOUTCAPS caps;
-    for (UINT i = 0; i < num_devs; i++) {
-        if (midiOutGetDevCaps(i, &caps, sizeof(caps)) == MMSYSERR_NOERROR) {
-            printf("MIDI: port %u: %s\n", i, caps.szPname);
-        }
-    }
-
-    UINT port = find_best_port(num_devs);
-    midiOutGetDevCaps(port, &caps, sizeof(caps));
-    printf("MIDI: opening port %u: %s\n", port, caps.szPname);
-
-    MMRESULT res = midiOutOpen(&s_midi_handle, port, 0, 0, CALLBACK_NULL);
-    if (res != MMSYSERR_NOERROR) {
-        fprintf(stderr, "MIDI: midiOutOpen failed: %u\n", res);
-        return -1;
-    }
-
+    printf("MIDI: virtual port \"DJConsole MIDI\" created\n");
     return 0;
 }
 
 static void send_msg(uint8_t status, uint8_t data1, uint8_t data2) {
-    if (!s_midi_handle) return;
-    DWORD msg = status | ((DWORD)data1 << 8) | ((DWORD)data2 << 16);
-    midiOutShortMsg(s_midi_handle, msg);
+    if (!s_port) return;
+    BYTE buf[3] = { status, data1, data2 };
+    virtualMIDISendData(s_port, buf, 3);
 }
 
 void midi_out_note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
@@ -81,8 +51,9 @@ void midi_out_cc(uint8_t channel, uint8_t cc_num, uint8_t value) {
 }
 
 void midi_out_close(void) {
-    if (s_midi_handle) {
-        midiOutClose(s_midi_handle);
-        s_midi_handle = NULL;
+    if (s_port) {
+        virtualMIDIClosePort(s_port);
+        s_port = NULL;
+        printf("MIDI: virtual port closed\n");
     }
 }
