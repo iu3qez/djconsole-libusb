@@ -40,16 +40,18 @@ static const struct {
 static libusb_context       *s_ctx    = NULL;
 static libusb_device_handle *s_dev    = NULL;
 static uint8_t               s_ep_in  = FALLBACK_EP;
+static uint8_t               s_ep_out = 0;
 static usb_dj_callback_t     s_cb     = NULL;
 
 static uint8_t s_state[DJ_STATE_SIZE];
 static uint8_t s_old_state[DJ_STATE_SIZE];
 static int     s_first_read = 1;
 
-/* Find bulk/interrupt IN endpoint from config descriptor */
-static int find_bulk_in_ep(void) {
+/* Find bulk/interrupt endpoints from config descriptor */
+static int find_endpoints(void) {
     struct libusb_config_descriptor *config = NULL;
     libusb_device *dev = libusb_get_device(s_dev);
+    int found_in = 0;
 
     if (libusb_get_active_config_descriptor(dev, &config) != 0)
         return -1;
@@ -62,24 +64,35 @@ static int find_bulk_in_ep(void) {
                 const struct libusb_endpoint_descriptor *ep = &alt->endpoint[k];
                 uint8_t dir  = ep->bEndpointAddress & 0x80;
                 uint8_t type = ep->bmAttributes & 0x03;
-                if (dir == LIBUSB_ENDPOINT_IN &&
-                    (type == LIBUSB_TRANSFER_TYPE_BULK ||
-                     type == LIBUSB_TRANSFER_TYPE_INTERRUPT)) {
+                if (type != LIBUSB_TRANSFER_TYPE_BULK &&
+                    type != LIBUSB_TRANSFER_TYPE_INTERRUPT)
+                    continue;
+
+                LOG("USB: found EP 0x%02X (%s %s, MPS=%d)\n",
+                    ep->bEndpointAddress,
+                    dir ? "IN" : "OUT",
+                    type == LIBUSB_TRANSFER_TYPE_BULK ? "Bulk" : "Interrupt",
+                    ep->wMaxPacketSize);
+
+                if (dir == LIBUSB_ENDPOINT_IN && !found_in) {
                     s_ep_in = ep->bEndpointAddress;
-                    LOG("USB: found EP 0x%02X (%s, MPS=%d)\n",
-                        s_ep_in,
-                        type == LIBUSB_TRANSFER_TYPE_BULK ? "Bulk" : "Interrupt",
-                        ep->wMaxPacketSize);
-                    libusb_free_config_descriptor(config);
-                    return 0;
+                    found_in = 1;
+                } else if (dir == LIBUSB_ENDPOINT_OUT && !s_ep_out) {
+                    s_ep_out = ep->bEndpointAddress;
                 }
             }
         }
     }
 
     libusb_free_config_descriptor(config);
-    LOG("USB: no IN endpoint found, using fallback 0x%02X\n", FALLBACK_EP);
-    s_ep_in = FALLBACK_EP;
+
+    if (!found_in) {
+        LOG("USB: no IN endpoint found, using fallback 0x%02X\n", FALLBACK_EP);
+        s_ep_in = FALLBACK_EP;
+    }
+    if (!s_ep_out)
+        LOG("USB: no OUT endpoint found (LEDs unavailable)\n");
+
     return 0;
 }
 
@@ -156,11 +169,17 @@ int usb_dj_init(usb_dj_callback_t cb) {
 
     ret = libusb_claim_interface(s_dev, 0);
     if (ret != 0) {
-        fprintf(stderr, "USB: claim_interface failed: %s\n", libusb_error_name(ret));
+        fprintf(stderr, "USB: claim_interface 0 failed: %s\n", libusb_error_name(ret));
         goto fail;
     }
 
-    if (find_bulk_in_ep() != 0)
+    /* Interface 1 has the bulk OUT endpoint for LED control */
+    ret = libusb_claim_interface(s_dev, 1);
+    if (ret != 0 && ret != LIBUSB_ERROR_NOT_FOUND)
+        fprintf(stderr, "USB: claim_interface 1: %s (LEDs may not work)\n",
+                libusb_error_name(ret));
+
+    if (find_endpoints() != 0)
         goto fail;
 
     if (run_init_sequence() != 0)
@@ -231,8 +250,22 @@ int usb_dj_poll(void) {
     return 0;
 }
 
+int usb_dj_send(const uint8_t *data, int len) {
+    if (!s_dev || !s_ep_out) return -1;
+    int transferred = 0;
+    int ret = libusb_bulk_transfer(s_dev, s_ep_out,
+                                    (uint8_t *)data, len,
+                                    &transferred, 1000);
+    if (ret != 0) {
+        fprintf(stderr, "USB: bulk write error: %s\n", libusb_error_name(ret));
+        return -1;
+    }
+    return 0;
+}
+
 void usb_dj_close(void) {
     if (s_dev) {
+        libusb_release_interface(s_dev, 1);
         libusb_release_interface(s_dev, 0);
         libusb_close(s_dev);
         s_dev = NULL;

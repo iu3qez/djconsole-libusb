@@ -9,6 +9,7 @@ add_executable(djconsole
     src/usb_dj.c
     src/midi_out.c
     src/mappings.c
+    src/dj_led.c
 )
 
 target_compile_options(djconsole PRIVATE -Wall -Wextra -Wpedantic)
